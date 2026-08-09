@@ -21,9 +21,8 @@ services:
       retries: 20
 
   migrate:
-    build:
-      context: .
-      dockerfile: Dockerfile
+    image: ghcr.io/${GHCR_USERNAME:?GHCR_USERNAME must be set}/cheezygg:${CHEEZYGG_TAG:-latest}
+    pull_policy: always
     command: ["migrate"]
     env_file: ${ENV_FILE:-.env}
     depends_on:
@@ -37,9 +36,8 @@ services:
 
   cheezygg:
     container_name: cheezygg
-    build:
-      context: .
-      dockerfile: Dockerfile
+    image: ghcr.io/${GHCR_USERNAME:?GHCR_USERNAME must be set}/cheezygg:${CHEEZYGG_TAG:-latest}
+    pull_policy: always
     env_file: ${ENV_FILE:-.env}
     expose:
       - "8080"
@@ -56,7 +54,7 @@ services:
     restart: unless-stopped
     stop_grace_period: 20s
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health/live"]
+      test: ["CMD", "/cheezygg", "healthcheck"]
       interval: 10s
       timeout: 3s
       retries: 5

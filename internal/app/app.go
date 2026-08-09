@@ -28,6 +28,8 @@ type App struct {
 
 type BalanceCapacityError struct{ AvailableKopecks int64 }
 
+var ErrInvalidPricingSettings = errors.New("invalid pricing settings")
+
 func (e BalanceCapacityError) Error() string {
 	return fmt.Sprintf("insufficient provider capacity: available=%d", e.AvailableKopecks)
 }
@@ -104,9 +106,31 @@ func (a *App) buildQuote(ctx context.Context, userID int64, login string, base i
 	if qv.ProviderCostKopecks <= 0 || qv.CreditUSDCents <= 0 {
 		return domain.Quote{}, errors.New("provider returned an invalid quote")
 	}
-	payment := calculatePayment(base, a.C.MarkupBPS, a.C.FixedFeeKopecks)
-	q := domain.Quote{ID: uuid.New().String(), UserID: userID, SteamLogin: login, BaseKopecks: base, ProviderCostKopecks: qv.ProviderCostKopecks, CreditUSDCents: qv.CreditUSDCents, ExchangeRate: qv.ExchangeRate, ProviderRaw: qv.Raw, MarkupBPS: a.C.MarkupBPS, FixedFeeKopecks: a.C.FixedFeeKopecks, PaymentKopecks: payment, ExpiresAt: time.Now().Add(5 * time.Minute)}
+	pricing, err := a.Store.GetPricingSettings(ctx)
+	if err != nil {
+		return domain.Quote{}, err
+	}
+	payment := calculatePayment(base, pricing.MarkupBPS, pricing.FixedFeeKopecks)
+	q := domain.Quote{ID: uuid.New().String(), UserID: userID, SteamLogin: login, BaseKopecks: base, ProviderCostKopecks: qv.ProviderCostKopecks, CreditUSDCents: qv.CreditUSDCents, ExchangeRate: qv.ExchangeRate, ProviderRaw: qv.Raw, MarkupBPS: pricing.MarkupBPS, FixedFeeKopecks: pricing.FixedFeeKopecks, PaymentKopecks: payment, ExpiresAt: time.Now().Add(5 * time.Minute)}
 	return q, nil
+}
+
+func validatePricingSettings(markupBPS, fixedFeeKopecks int64) error {
+	if markupBPS < 0 || markupBPS > 10000 || fixedFeeKopecks < 0 || fixedFeeKopecks > 1000000 {
+		return ErrInvalidPricingSettings
+	}
+	return nil
+}
+
+func (a *App) PricingSettings(ctx context.Context) (store.PricingSettings, error) {
+	return a.Store.GetPricingSettings(ctx)
+}
+
+func (a *App) UpdatePricingSettings(ctx context.Context, actorID, markupBPS, fixedFeeKopecks int64) (store.PricingSettings, error) {
+	if err := validatePricingSettings(markupBPS, fixedFeeKopecks); err != nil {
+		return store.PricingSettings{}, err
+	}
+	return a.Store.UpdatePricingSettings(ctx, actorID, markupBPS, fixedFeeKopecks)
 }
 
 func (a *App) ChangePassword(ctx context.Context, userID int64, current, next string) error {

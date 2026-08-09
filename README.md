@@ -9,9 +9,22 @@ Copy-Item .env.example .env
 docker compose -f docker-compose.yml -f docker-compose.local.yml up --build
 ```
 
+Оба сервиса `migrate` и `cheezygg` запускаются из одного образа с разными командами. Local override собирает `cheezygg:local` один раз через сервис `cheezygg`; базовый production Compose скачивает `ghcr.io/${GHCR_USERNAME}/cheezygg:${CHEEZYGG_TAG}`. GitHub username и тег задаются в `.env`, значение username указывайте в lowercase.
+
 Для Compose добавьте в `.env` отдельный `POSTGRES_PASSWORD` с тем же значением, которое указано в `DATABASE_URL`. В production базовый Compose не публикует порты; Nginx должен быть подключён к внешней сети `backend-network` и проксировать на `http://cheezygg:8080`.
 
+Production-обновление образа:
+
+```powershell
+docker compose pull
+docker compose up -d
+```
+
+Если GHCR package приватный, перед этим выполните `docker login ghcr.io`; публичный package скачивается без авторизации.
+
 Откройте <http://localhost:8080>: форма расчёта пополнения доступна сразу, без регистрации. Для сохранения Steam-логина, быстрых повторных платежей и участия в акциях создайте аккаунт; checkout заказа выполняется после входа. React/Vite SPA работает через same-origin `/api/v1`; в mock-режиме ссылка оплаты ведёт на `/dev/payments/...`, после подтверждения worker выполнит mock-пополнение.
+
+В операторской панели комиссия меняется без перезапуска: процент и фиксированная часть сохраняются в PostgreSQL и сразу используются для новых расчётов. `MARKUP_BPS` и `FIXED_FEE_KOPECKS` задают только начальные значения при первом запуске; уже сохранённые оператором настройки при рестарте не перезаписываются. Созданные quotes и заказы хранят собственный снимок цены.
 
 Проверки без Docker:
 
@@ -35,6 +48,7 @@ go vet ./...
 - `internal/httpserver` — JSON API, cookie-сессии, CSRF, SPA fallback и health/webhook routes.
 - `frontend` — React/Vite интерфейс с dark design system, кабинетом и операторской панелью.
 - `deploy/nginx.cheezygg.conf` — пример reverse proxy для внешней сети.
+- `.github/workflows/ci.yml` — тесты, кешируемая сборка минимального образа и публикация в GHCR для основной ветки и тегов `v*`.
 
 Суммы хранятся в копейках. Лимит доступного баланса рассчитывается как 90% текущего баланса GreenGamePay минус активные резервы; проверка сериализуется PostgreSQL advisory lock.
 

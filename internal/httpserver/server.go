@@ -60,6 +60,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/v1/profile/steam-account", s.apiDeleteSteamAccount)
 	mux.HandleFunc("POST /api/v1/profile/password", s.apiChangePassword)
 	mux.HandleFunc("GET /api/v1/admin/overview", s.apiAdminOverview)
+	mux.HandleFunc("GET /api/v1/admin/pricing", s.apiAdminPricing)
+	mux.HandleFunc("PUT /api/v1/admin/pricing", s.apiUpdateAdminPricing)
 	mux.HandleFunc("GET /api/v1/admin/orders", s.apiAdminOrders)
 	mux.HandleFunc("POST /api/v1/admin/provider-snapshot/refresh", s.apiProviderRefresh)
 	mux.HandleFunc("POST /api/v1/admin/orders/{id}/retry", s.apiAdminRetry)

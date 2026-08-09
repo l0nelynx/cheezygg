@@ -72,6 +72,9 @@ func apiErr(w http.ResponseWriter, err error) {
 	if strings.Contains(err.Error(), "refund") || strings.Contains(err.Error(), "возврат") {
 		code, message = "refund_not_allowed", err.Error()
 	}
+	if errors.Is(err, app.ErrInvalidPricingSettings) {
+		code, message = "invalid_pricing_settings", "Комиссия должна быть от 0 до 100%, фиксированная часть — от 0 до 10 000 ₽."
+	}
 	writeJSON(w, status, map[string]string{"error": code, "message": message})
 }
 func formatRub(k int64) string { return strconv.FormatFloat(float64(k)/100, 'f', 2, 64) + " ₽" }
@@ -304,6 +307,47 @@ func (s *Server) apiAdminOverview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"balance_kopecks": o.BalanceKopecks, "reserved_kopecks": o.ReservedKopecks, "available_kopecks": o.AvailableKopecks, "exchange_rate": o.ExchangeRate, "usd_price": o.USDPrice, "snapshot_at": o.SnapshotAt})
+}
+func (s *Server) apiAdminPricing(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireAPIAdmin(w, r); !ok {
+		return
+	}
+	p, err := s.App.PricingSettings(r.Context())
+	if err != nil {
+		apiErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"markup_bps":        p.MarkupBPS,
+		"fixed_fee_kopecks": p.FixedFeeKopecks,
+		"updated_by":        p.UpdatedBy,
+		"updated_at":        p.UpdatedAt,
+	})
+}
+func (s *Server) apiUpdateAdminPricing(w http.ResponseWriter, r *http.Request) {
+	id, ok := s.requireAPIAdmin(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		MarkupBPS       int64 `json:"markup_bps"`
+		FixedFeeKopecks int64 `json:"fixed_fee_kopecks"`
+	}
+	if err := readJSON(r, &in); err != nil {
+		apiErr(w, err)
+		return
+	}
+	p, err := s.App.UpdatePricingSettings(r.Context(), id, in.MarkupBPS, in.FixedFeeKopecks)
+	if err != nil {
+		apiErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"markup_bps":        p.MarkupBPS,
+		"fixed_fee_kopecks": p.FixedFeeKopecks,
+		"updated_by":        p.UpdatedBy,
+		"updated_at":        p.UpdatedAt,
+	})
 }
 func (s *Server) apiAdminOrders(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.requireAPIAdmin(w, r); !ok {

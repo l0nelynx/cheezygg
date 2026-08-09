@@ -2,6 +2,14 @@ services:
   db:
     ports:
       - "55432:5432"
+  migrate:
+    image: cheezygg:local
+    pull_policy: never
   cheezygg:
+    image: cheezygg:local
+    pull_policy: never
+    build:
+      context: .
+      dockerfile: Dockerfile
     ports:
       - "8080:8080"

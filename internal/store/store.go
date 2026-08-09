@@ -322,6 +322,76 @@ func (s *Store) AddAudit(ctx context.Context, orderID string, actorID int64, act
 	return err
 }
 
+type PricingSettings struct {
+	MarkupBPS       int64
+	FixedFeeKopecks int64
+	UpdatedBy       *int64
+	UpdatedAt       time.Time
+}
+
+// EnsurePricingSettings uses the environment values only for the first
+// bootstrap. An operator's saved values always survive process restarts.
+func (s *Store) EnsurePricingSettings(ctx context.Context, markupBPS, fixedFeeKopecks int64) error {
+	_, err := s.Pool.Exec(ctx, `
+		INSERT INTO pricing_settings(id,markup_bps,fixed_fee_kopecks)
+		VALUES(1,$1,$2)
+		ON CONFLICT(id) DO NOTHING`, markupBPS, fixedFeeKopecks)
+	return err
+}
+
+func (s *Store) GetPricingSettings(ctx context.Context) (PricingSettings, error) {
+	var p PricingSettings
+	err := s.Pool.QueryRow(ctx, `
+		SELECT markup_bps,fixed_fee_kopecks,updated_by,updated_at
+		FROM pricing_settings WHERE id=1`).Scan(&p.MarkupBPS, &p.FixedFeeKopecks, &p.UpdatedBy, &p.UpdatedAt)
+	return p, err
+}
+
+func (s *Store) UpdatePricingSettings(ctx context.Context, actorID, markupBPS, fixedFeeKopecks int64) (PricingSettings, error) {
+	tx, err := s.Pool.Begin(ctx)
+	if err != nil {
+		return PricingSettings{}, err
+	}
+	defer tx.Rollback(ctx)
+
+	var previous PricingSettings
+	if err = tx.QueryRow(ctx, `
+		SELECT markup_bps,fixed_fee_kopecks,updated_by,updated_at
+		FROM pricing_settings WHERE id=1 FOR UPDATE`).Scan(&previous.MarkupBPS, &previous.FixedFeeKopecks, &previous.UpdatedBy, &previous.UpdatedAt); err != nil {
+		return PricingSettings{}, err
+	}
+
+	var current PricingSettings
+	err = tx.QueryRow(ctx, `
+		UPDATE pricing_settings
+		SET markup_bps=$1,fixed_fee_kopecks=$2,updated_by=$3,updated_at=now()
+		WHERE id=1
+		RETURNING markup_bps,fixed_fee_kopecks,updated_by,updated_at`, markupBPS, fixedFeeKopecks, actorID).
+		Scan(&current.MarkupBPS, &current.FixedFeeKopecks, &current.UpdatedBy, &current.UpdatedAt)
+	if err != nil {
+		return PricingSettings{}, err
+	}
+
+	details, err := json.Marshal(map[string]any{
+		"previous_markup_bps":        previous.MarkupBPS,
+		"previous_fixed_fee_kopecks": previous.FixedFeeKopecks,
+		"markup_bps":                 current.MarkupBPS,
+		"fixed_fee_kopecks":          current.FixedFeeKopecks,
+	})
+	if err != nil {
+		return PricingSettings{}, err
+	}
+	if _, err = tx.Exec(ctx, `
+		INSERT INTO audit_log(order_id,actor_user_id,action,details)
+		VALUES(NULL,$1,'pricing_settings_updated',$2)`, actorID, details); err != nil {
+		return PricingSettings{}, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return PricingSettings{}, err
+	}
+	return current, nil
+}
+
 type SteamAccount struct {
 	UserID          int64
 	SteamLogin      string

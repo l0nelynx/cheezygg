@@ -4,6 +4,7 @@ import (
 	"cheezygg/internal/config"
 	"cheezygg/internal/providers"
 	"context"
+	"errors"
 	"testing"
 )
 
@@ -14,6 +15,30 @@ func TestMockQuotePricing(t *testing.T) {
 	q, err := a.Fulfillment.QuoteSteam(context.Background(), 10000)
 	if err != nil || q.ProviderCostKopecks != 10000 || q.CreditUSDCents != 100 {
 		t.Fatalf("unexpected quote: %+v %v", q, err)
+	}
+}
+
+func TestValidatePricingSettings(t *testing.T) {
+	tests := []struct {
+		name        string
+		markupBPS   int64
+		fixedFee    int64
+		wantInvalid bool
+	}{
+		{name: "zero", markupBPS: 0, fixedFee: 0},
+		{name: "upper bounds", markupBPS: 10000, fixedFee: 1000000},
+		{name: "negative markup", markupBPS: -1, wantInvalid: true},
+		{name: "markup too high", markupBPS: 10001, wantInvalid: true},
+		{name: "negative fixed", fixedFee: -1, wantInvalid: true},
+		{name: "fixed too high", fixedFee: 1000001, wantInvalid: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := validatePricingSettings(tt.markupBPS, tt.fixedFee)
+			if errors.Is(err, ErrInvalidPricingSettings) != tt.wantInvalid {
+				t.Fatalf("validatePricingSettings() error = %v, wantInvalid %v", err, tt.wantInvalid)
+			}
+		})
 	}
 }
 

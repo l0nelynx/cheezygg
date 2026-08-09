@@ -107,6 +107,16 @@ input::placeholder{color:#646464;opacity:1}
 
 .metric-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:16px}
 .metric-value{display:block;margin:18px 0 4px;font-size:29px;letter-spacing:-.06em}
+.admin-settings{margin-bottom:16px}
+.commission-form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(260px,.8fr);gap:16px;align-items:end}
+.commission-form label{display:grid;gap:8px;color:#cfcfcf;font-size:13px}
+.commission-form label small{color:var(--muted);font-size:10px}
+.settings-preview{display:grid;gap:6px;padding:16px;border:1px solid var(--line);background:#090909}
+.settings-preview>span{color:var(--muted);font-size:10px}
+.settings-preview>strong{margin-bottom:7px;font-size:22px;letter-spacing:-.04em}
+.settings-preview .button{width:100%}
+.settings-note{margin-top:16px;padding-top:14px;border-top:1px solid var(--line);color:var(--muted);font-size:10px}
+.settings-note-success{color:var(--accent)}
 .admin-orders{overflow:hidden}
 .table-head,.table-row{display:grid;grid-template-columns:1.5fr 1.5fr .8fr 1.2fr;gap:12px;align-items:center}
 .table-head{padding:12px 0;border-bottom:1px solid var(--line);color:var(--muted);font-size:10px;text-transform:uppercase}
@@ -138,7 +148,7 @@ input::placeholder{color:#646464;opacity:1}
 footer{max-width:1120px;margin:0 auto;padding:30px 24px 38px;border-top:1px solid var(--line);display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:20px;color:#666;font-size:10px}.footer-links{justify-content:center;gap:16px}.footer-links a{color:#858585}.footer-links a:hover{color:var(--accent)}
 
 @media(max-width:800px){
-  .recharge-layout,.account-grid,.metric-grid,.order-detail-grid{grid-template-columns:1fr}
+  .recharge-layout,.account-grid,.metric-grid,.commission-form,.order-detail-grid{grid-template-columns:1fr}
   .benefits-card{min-height:260px}
   .table-head{display:none}
   .table-row{grid-template-columns:1fr auto}

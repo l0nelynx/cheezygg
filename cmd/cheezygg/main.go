@@ -26,12 +26,26 @@ import (
 func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	slog.SetDefault(logger)
+	command := "serve"
+	if len(os.Args) > 1 {
+		command = os.Args[1]
+	}
+	if command == "healthcheck" {
+		if err := runHealthcheck(); err != nil {
+			os.Exit(1)
+		}
+		return
+	}
+	if command != "serve" && command != "migrate" {
+		logger.Error("unknown command", "command", command)
+		os.Exit(2)
+	}
 	c, err := config.Load()
 	if err != nil {
 		logger.Error("config", "error", err)
 		os.Exit(1)
 	}
-	if len(os.Args) > 1 && os.Args[1] == "migrate" {
+	if command == "migrate" {
 		if err = runMigrate(c); err != nil {
 			logger.Error("migration", "error", err)
 			os.Exit(1)
@@ -50,6 +64,10 @@ func main() {
 		os.Exit(1)
 	}
 	st := store.New(pool)
+	if err = st.EnsurePricingSettings(ctx, c.MarkupBPS, c.FixedFeeKopecks); err != nil {
+		logger.Error("pricing settings bootstrap", "error", err)
+		os.Exit(1)
+	}
 	if c.BootstrapAdminPassword != "" {
 		h, e := security.HashPassword(c.BootstrapAdminPassword)
 		if e != nil || st.BootstrapAdmin(ctx, c.BootstrapAdminEmail, h) != nil {
@@ -75,6 +93,19 @@ func main() {
 	shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	_ = httpServer.Shutdown(shutdown)
+}
+
+func runHealthcheck() error {
+	client := &http.Client{Timeout: 2 * time.Second}
+	response, err := client.Get("http://127.0.0.1:8080/health/live")
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return errors.New("health endpoint returned non-200 status")
+	}
+	return nil
 }
 func runMigrate(c config.Config) error {
 	db, err := sql.Open("pgx", c.DatabaseURL)
