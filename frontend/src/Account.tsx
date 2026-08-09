@@ -1,0 +1,24 @@
+import { useEffect, useState } from "react"
+import { ArrowRight, Check, KeyRound, Trash2, UserRound } from "lucide-react"
+import { api, money, Order, statusLabel, User } from "./api"
+
+export default function Account({ user, go, setError }: { user: User; go: (screen: any, id?: string) => void; setError: (value: string) => void }) {
+  const [login, setLogin] = useState("")
+  const [saved, setSaved] = useState("")
+  const [orders, setOrders] = useState<Order[]>([])
+  const [current, setCurrent] = useState("")
+  const [next, setNext] = useState("")
+  const [busy, setBusy] = useState(false)
+  useEffect(() => { api<{ steam_login: string }>("/api/v1/profile/steam-account").then(value => { setLogin(value.steam_login || ""); setSaved(value.steam_login || "") }).catch(() => undefined); api<{ orders: Order[] }>("/api/v1/orders").then(value => setOrders(value.orders)).catch(error => setError(error.message)) }, [setError])
+  async function saveSteam() { setBusy(true); try { const value = await api<{ steam_login: string }>("/api/v1/profile/steam-account", { method: "PUT", body: JSON.stringify({ steam_login: login }) }); setSaved(value.steam_login); setError("Логин сохранён — в следующий раз вводить его не понадобится") } catch (caught) { setError((caught as Error).message) } finally { setBusy(false) } }
+  async function removeSteam() { setBusy(true); try { await api("/api/v1/profile/steam-account", { method: "DELETE", body: "{}" }); setLogin(""); setSaved(""); setError("Сохранённый логин удалён") } catch (caught) { setError((caught as Error).message) } finally { setBusy(false) } }
+  async function changePassword(event: React.FormEvent) { event.preventDefault(); setBusy(true); try { await api("/api/v1/profile/password", { method: "POST", body: JSON.stringify({ current_password: current, new_password: next }) }); setCurrent(""); setNext(""); setError("Новый пароль сохранён") } catch (caught) { setError((caught as Error).message) } finally { setBusy(false) } }
+  return <main className="shell account-shell">
+    <div className="page-heading"><div><div className="eyebrow">[ ЛИЧНЫЙ КАБИНЕТ ]</div><h1>Всё нужное<br/><span className="accent">под рукой.</span></h1></div><div className="user-chip"><span className="avatar">{user.email[0].toUpperCase()}</span>{user.email}</div></div>
+    <div className="account-grid">
+      <section className="card"><div className="section-kicker"><UserRound size={16}/> Быстрое пополнение</div><h2>Сохранённый Steam-логин</h2><p className="muted">Сохраните логин один раз — при следующем пополнении он уже будет в форме.</p><label>Steam-логин<input value={login} onChange={event => setLogin(event.target.value)} placeholder="Введите логин для входа в Steam" /></label><div className="account-actions"><button className="button" onClick={saveSteam} disabled={busy || !login || login === saved}>{login && login === saved ? <><Check size={16}/> Логин сохранён</> : "Сохранить логин"}</button>{saved && <button className="button button-ghost" onClick={removeSteam} disabled={busy}><Trash2 size={16}/> Удалить</button>}</div></section>
+      <section className="card"><div className="section-kicker"><KeyRound size={16}/> Безопасность аккаунта</div><h2>Изменить пароль</h2><p className="muted">Используйте новый пароль длиной не менее 8 символов.</p><form className="password-form" onSubmit={changePassword}><label>Текущий пароль<input type="password" value={current} onChange={event => setCurrent(event.target.value)} required /></label><label>Новый пароль<input type="password" minLength={8} value={next} onChange={event => setNext(event.target.value)} required /></label><button className="button" disabled={busy}>Сохранить новый пароль <ArrowRight size={16}/></button></form><div className="verification-stub"><strong>Подтверждение email</strong><span>Скоро здесь можно будет подтвердить адрес и получать важные уведомления о заказах.</span></div></section>
+    </div>
+    <section className="account-orders"><div className="section-title"><div><div className="eyebrow">[ ВАШИ ПОПОЛНЕНИЯ ]</div><h2>Последние заказы</h2></div><span className="muted">{orders.length} заказов</span></div>{orders.length === 0 ? <div className="card empty-card"><p className="muted">Здесь появятся ваши пополнения. Рассчитайте первый заказ на главной странице.</p></div> : <div className="order-list">{orders.map(order => <button className="order-row" key={order.id} onClick={() => go("order", order.id)}><span className="order-main"><span className="order-login">{order.steam_login}</span><span className="muted">{new Date(order.created_at || Date.now()).toLocaleString("ru-RU")}</span></span><span className="order-right"><span className="badge">{statusLabel(order.fulfillment_status)}</span><strong>{money(order.payment_kopecks)}</strong></span></button>)}</div>}</section>
+  </main>
+}

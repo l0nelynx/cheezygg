@@ -1,0 +1,75 @@
+services:
+  db:
+    container_name: cheezygg-postgres
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-cheezygg}
+      POSTGRES_USER: ${POSTGRES_USER:-cheezygg_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+    volumes:
+      - cheezygg_pgdata:/var/lib/postgresql
+    networks:
+      - data-network
+    mem_limit: 512m
+    cpus: 0.5
+    pids_limit: 200
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["migrate"]
+    env_file: ${ENV_FILE:-.env}
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - data-network
+    mem_limit: 128m
+    cpus: 0.1
+    pids_limit: 100
+
+  cheezygg:
+    container_name: cheezygg
+    build:
+      context: .
+      dockerfile: Dockerfile
+    env_file: ${ENV_FILE:-.env}
+    expose:
+      - "8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks:
+      - backend-network
+      - data-network
+    mem_limit: 256m
+    cpus: 0.25
+    pids_limit: 200
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 20s
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health/live"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  cheezygg_pgdata:
+
+networks:
+  backend-network:
+    name: backend-network
+    driver: bridge
+    external: true
+  data-network:
+    name: cheezygg-data-network
+    driver: bridge
+    internal: true

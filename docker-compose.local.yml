@@ -1,0 +1,7 @@
+services:
+  db:
+    ports:
+      - "55432:5432"
+  cheezygg:
+    ports:
+      - "8080:8080"
